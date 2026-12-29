@@ -11,18 +11,25 @@ import com.lisan.ai.data.ChatPreset
 import com.lisan.ai.data.SettingsStore
 import com.lisan.ai.data.Speaker
 import com.lisan.ai.data.TtsPreset
+import com.lisan.ai.data.content.Badges
 import com.lisan.ai.data.content.CallCharacter
+import com.lisan.ai.data.content.Curriculum
 import com.lisan.ai.data.content.LibraryContent
+import com.lisan.ai.data.db.AchievementEntity
 import com.lisan.ai.data.db.ActivityDayEntity
 import com.lisan.ai.data.db.AppDatabase
 import com.lisan.ai.data.db.ChatMessageEntity
 import com.lisan.ai.data.db.LessonProgressEntity
+import com.lisan.ai.data.db.ProfileEntity
 import com.lisan.ai.data.db.SavedWordEntity
 import com.lisan.ai.data.model.TargetLanguage
 import com.lisan.ai.reminder.ReminderScheduler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -35,18 +42,46 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
     val speaker = Speaker(app)
 
     val settings: StateFlow<AppSettings?> = store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    val progress: StateFlow<List<LessonProgressEntity>> =
-        db.progressDao().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val activityDays: StateFlow<List<ActivityDayEntity>> =
-        db.activityDao().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val savedWords: StateFlow<List<SavedWordEntity>> =
-        db.savedWordDao().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val profiles: StateFlow<List<ProfileEntity>> =
+        db.profileDao().observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val activeProfile: StateFlow<ProfileEntity?> = combine(profiles, settings) { list, s ->
+        val id = s?.activeProfileId ?: 0L
+        list.firstOrNull { it.id == id } ?: list.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val progress: StateFlow<List<LessonProgressEntity>> = activeProfile.flatMapLatest { p ->
+        if (p == null) flowOf(emptyList()) else db.progressDao().observeAll(p.id)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activityDays: StateFlow<List<ActivityDayEntity>> = activeProfile.flatMapLatest { p ->
+        if (p == null) flowOf(emptyList()) else db.activityDao().observeAll(p.id)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val savedWords: StateFlow<List<SavedWordEntity>> = activeProfile.flatMapLatest { p ->
+        if (p == null) flowOf(emptyList()) else db.savedWordDao().observeAll(p.id)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val achievements: StateFlow<List<AchievementEntity>> = activeProfile.flatMapLatest { p ->
+        if (p == null) flowOf(emptyList()) else db.achievementDao().observeAll(p.id)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val userLinks: StateFlow<List<String>> =
         store.userLinks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
         viewModelScope.launch {
             val s = store.current()
+            val existing = db.profileDao().getAll()
+            if (existing.isEmpty()) {
+                val id = db.profileDao().insert(
+                    ProfileEntity(name = "أنا", emoji = "😀", xp = 0, createdAt = System.currentTimeMillis())
+                )
+                store.setActiveProfileId(id)
+            } else if (s.activeProfileId <= 0L || existing.none { it.id == s.activeProfileId }) {
+                store.setActiveProfileId(existing.first().id)
+            }
             if (s.reminderEnabled) ReminderScheduler.schedule(getApplication(), s.reminderHour, s.reminderMinute)
         }
     }
@@ -91,12 +126,96 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
         speaker.stopAll()
     }
 
-    fun completeLesson(lessonId: String, lang: TargetLanguage, score: Int, total: Int) {
+    // ---- Profiles ----
+
+    fun addProfile(name: String, emoji: String) {
         viewModelScope.launch {
-            val prev = db.progressDao().get(lessonId)
+            val cleanName = name.trim().ifEmpty { "أنا" }
+            val cleanEmoji = emoji.trim().ifEmpty { "😀" }
+            val id = db.profileDao().insert(
+                ProfileEntity(name = cleanName, emoji = cleanEmoji, xp = 0, createdAt = System.currentTimeMillis())
+            )
+            store.setActiveProfileId(id)
+        }
+    }
+
+    fun switchProfile(id: Long) {
+        viewModelScope.launch { store.setActiveProfileId(id) }
+    }
+
+    fun deleteProfile(id: Long) {
+        viewModelScope.launch {
+            if (db.profileDao().count() <= 1) return@launch
+            db.profileDao().purgeProgress(id)
+            db.profileDao().purgeChat(id)
+            db.profileDao().purgeDays(id)
+            db.profileDao().purgeWords(id)
+            db.profileDao().purgeAchievements(id)
+            db.profileDao().deleteById(id)
+            val rest = db.profileDao().getAll()
+            if (rest.isNotEmpty() && store.current().activeProfileId == id) {
+                store.setActiveProfileId(rest.first().id)
+            }
+        }
+    }
+
+    // ---- Achievements & XP ----
+
+    private suspend fun unlock(profileId: Long, key: String, now: Long = System.currentTimeMillis()) {
+        db.achievementDao().unlock(AchievementEntity(profileId = profileId, key = key, unlockedAt = now))
+    }
+
+    private suspend fun evaluateAchievements(profileId: Long, lang: TargetLanguage) {
+        val now = System.currentTimeMillis()
+        if (db.progressDao().countCompleted(profileId) >= 1) unlock(profileId, "first_lesson", now)
+        val doneIds = db.progressDao().getAll(profileId)
+            .filter { it.completed && it.languageCode == lang.code }
+            .map { it.lessonId }
+            .toSet()
+        val unitDone = Curriculum.course(lang).units.any { unit ->
+            unit.lessons.isNotEmpty() && unit.lessons.all { it.id in doneIds }
+        }
+        if (unitDone) unlock(profileId, "unit_complete", now)
+        val streak = computeStreak(db.activityDao().getDays(profileId))
+        if (streak >= 3) unlock(profileId, "streak_3", now)
+        if (streak >= 7) unlock(profileId, "streak_7", now)
+    }
+
+    private suspend fun evaluateWordAchievements(profileId: Long) {
+        val count = db.savedWordDao().count(profileId)
+        val now = System.currentTimeMillis()
+        if (count >= 10) unlock(profileId, "words_10", now)
+        if (count >= 100) unlock(profileId, "words_100", now)
+    }
+
+    private suspend fun saveWordInternal(profileId: Long, langCode: String, rawWord: String, meaning: String) {
+        val normalized = LibraryContent.normalizeWord(rawWord)
+        if (normalized.isEmpty()) return
+        val rowId = db.savedWordDao().insert(
+            SavedWordEntity(
+                profileId = profileId,
+                languageCode = langCode,
+                word = normalized,
+                meaning = meaning,
+                createdAt = System.currentTimeMillis()
+            )
+        )
+        if (rowId != -1L) {
+            db.profileDao().addXp(profileId, 1)
+            evaluateWordAchievements(profileId)
+        }
+    }
+
+    // ---- Lessons ----
+
+    fun completeLesson(lessonId: String, lang: TargetLanguage, score: Int, total: Int) {
+        val pid = activeProfile.value?.id ?: return
+        viewModelScope.launch {
+            val prev = db.progressDao().get(pid, lessonId)
             val best = maxOf(prev?.bestScore ?: 0, score)
             db.progressDao().upsert(
                 LessonProgressEntity(
+                    profileId = pid,
                     lessonId = lessonId,
                     languageCode = lang.code,
                     bestScore = best,
@@ -105,7 +224,9 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
                     updatedAt = System.currentTimeMillis()
                 )
             )
-            db.activityDao().insert(ActivityDayEntity(LocalDate.now().toString()))
+            db.activityDao().insert(ActivityDayEntity(profileId = pid, day = LocalDate.now().toString()))
+            db.profileDao().addXp(pid, 10 + score * 2)
+            evaluateAchievements(pid, lang)
         }
     }
 
@@ -124,15 +245,31 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
         return count
     }
 
-    fun chatMessages(langCode: String): Flow<List<ChatMessageEntity>> = db.chatDao().observe(langCode)
+    // ---- Tutor chat ----
+
+    fun chatMessages(langCode: String): Flow<List<ChatMessageEntity>> = activeProfile.flatMapLatest { p ->
+        if (p == null) flowOf(emptyList()) else db.chatDao().observe(p.id, langCode)
+    }
 
     fun sendTutorMessage(lang: TargetLanguage, text: String, onDone: () -> Unit) {
+        val pid = activeProfile.value?.id ?: 0L
         viewModelScope.launch {
             val s = currentSettings()
-            db.chatDao().insert(ChatMessageEntity(languageCode = lang.code, role = "user", content = text, createdAt = System.currentTimeMillis()))
+            db.chatDao().insert(
+                ChatMessageEntity(
+                    profileId = pid,
+                    languageCode = lang.code,
+                    role = "user",
+                    content = text,
+                    createdAt = System.currentTimeMillis()
+                )
+            )
+            db.profileDao().addXp(pid, 2)
+            unlock(pid, "first_tutor")
             if (s.chatProvider == "none" || s.chatBaseUrl.isBlank() || s.chatModel.isBlank()) {
                 db.chatDao().insert(
                     ChatMessageEntity(
+                        profileId = pid,
                         languageCode = lang.code,
                         role = "assistant",
                         content = "⚠️ عشان أقدر أرد عليك لازم تضيف مزود ذكاء اصطناعي من الإعدادات (زي Gemini أو Groq المجانيين).",
@@ -142,7 +279,7 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
                 onDone()
                 return@launch
             }
-            val history = db.chatDao().getAll(lang.code)
+            val history = db.chatDao().getAll(pid, lang.code)
             val system = "You are Loghati AI (لغتي), a warm friendly ${lang.nativeName} tutor for an Arabic-speaking learner. " +
                 "Reply mainly in easy Egyptian-friendly Arabic, keep it short (2-4 sentences), " +
                 "include ${lang.nativeName} examples with Arabic transliteration/meaning where helpful, " +
@@ -156,14 +293,25 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
             val reply = res.getOrElse {
                 "معلش، ماقدرتش أوصل للمزود دلوقتي: ${it.message?.take(120) ?: "خطأ غير معروف"}"
             }
-            db.chatDao().insert(ChatMessageEntity(languageCode = lang.code, role = "assistant", content = reply, createdAt = System.currentTimeMillis()))
+            db.chatDao().insert(
+                ChatMessageEntity(
+                    profileId = pid,
+                    languageCode = lang.code,
+                    role = "assistant",
+                    content = reply,
+                    createdAt = System.currentTimeMillis()
+                )
+            )
             onDone()
         }
     }
 
     fun clearChat(lang: TargetLanguage) {
-        viewModelScope.launch { db.chatDao().clear(lang.code) }
+        val pid = activeProfile.value?.id ?: return
+        viewModelScope.launch { db.chatDao().clear(pid, lang.code) }
     }
+
+    // ---- Character calls ----
 
     fun characterReply(
         character: CallCharacter,
@@ -171,6 +319,7 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
         history: List<Pair<String, String>>,
         onReply: (String) -> Unit
     ) {
+        val pid = activeProfile.value?.id ?: 0L
         viewModelScope.launch {
             val s = currentSettings()
             if (s.chatProvider == "none" || s.chatBaseUrl.isBlank() || s.chatModel.isBlank()) {
@@ -187,18 +336,20 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
                 messages.add((if (role == "char") "assistant" else "user") to content)
             }
             val res = ai.chatCompletion(s.chatBaseUrl, s.chatApiKey, s.chatModel, messages)
-            onReply(res.getOrElse { "" })
+            val reply = res.getOrNull().orEmpty()
+            if (reply.isNotBlank()) {
+                db.profileDao().addXp(pid, 2)
+                unlock(pid, "first_call")
+            }
+            onReply(reply)
         }
     }
 
+    // ---- Words & translation ----
+
     fun addWord(langCode: String, word: String, meaning: String) {
-        val w = word.trim()
-        if (w.isEmpty()) return
-        viewModelScope.launch {
-            db.savedWordDao().insert(
-                SavedWordEntity(languageCode = langCode, word = w, meaning = meaning, createdAt = System.currentTimeMillis())
-            )
-        }
+        val pid = activeProfile.value?.id ?: return
+        viewModelScope.launch { saveWordInternal(pid, langCode, word, meaning) }
     }
 
     fun deleteWord(id: Long) {
@@ -206,13 +357,11 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun translateWord(word: String, lang: TargetLanguage, onResult: (String?) -> Unit) {
+        val pid = activeProfile.value?.id ?: 0L
         viewModelScope.launch {
-            val normalized = LibraryContent.normalizeWord(word)
             val local = LibraryContent.lookupMeaning(lang, word)
             if (local != null) {
-                db.savedWordDao().insert(
-                    SavedWordEntity(languageCode = lang.code, word = normalized, meaning = local, createdAt = System.currentTimeMillis())
-                )
+                saveWordInternal(pid, lang.code, word, local)
                 onResult(local)
                 return@launch
             }
@@ -230,13 +379,13 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
             )
             val meaning = res.getOrNull()?.trim()?.take(80)?.takeIf { it.isNotEmpty() }
             if (meaning != null) {
-                db.savedWordDao().insert(
-                    SavedWordEntity(languageCode = lang.code, word = normalized, meaning = meaning, createdAt = System.currentTimeMillis())
-                )
+                saveWordInternal(pid, lang.code, word, meaning)
             }
             onResult(meaning)
         }
     }
+
+    // ---- Watch ----
 
     fun addUserLink(url: String) {
         viewModelScope.launch { store.addUserLink(url) }
@@ -276,6 +425,8 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    fun badgeDefs() = Badges.all
 
     override fun onCleared() {
         speaker.release()
