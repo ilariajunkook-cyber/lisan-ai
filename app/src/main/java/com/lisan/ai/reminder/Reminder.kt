@@ -20,6 +20,7 @@ import androidx.work.WorkerParameters
 import com.lisan.ai.MainActivity
 import com.lisan.ai.R
 import com.lisan.ai.data.SettingsStore
+import com.lisan.ai.data.content.Phrases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -54,7 +55,7 @@ object NotificationHelper {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pi = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val text = "وقت درسك اليومي! 🌟 درس واحد بس النهارده يخلّيك مستمر — افتح «لغتي» وابدأ"
+        val text = Phrases.reminder()
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_lisan)
             .setContentTitle("لغتي")

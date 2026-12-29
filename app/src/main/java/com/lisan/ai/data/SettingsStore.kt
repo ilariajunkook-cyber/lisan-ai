@@ -32,7 +32,8 @@ data class AppSettings(
     val reminderMinute: Int = 0,
     val userVideoPath: String = "",
     val userSrt: String = "",
-    val activeProfileId: Long = 0L
+    val activeProfileId: Long = 0L,
+    val placements: Map<String, String> = emptyMap()
 )
 
 data class TtsPreset(
@@ -106,8 +107,18 @@ class SettingsStore(private val context: Context) {
     private val keyUserVideoPath = stringPreferencesKey("user_video_path")
     private val keyUserSrt = stringPreferencesKey("user_srt")
     private val keyActiveProfile = longPreferencesKey("active_profile_id")
+    private val keyPlacementEn = stringPreferencesKey("placement_en")
+    private val keyPlacementIt = stringPreferencesKey("placement_it")
+    private val keyPlacementDe = stringPreferencesKey("placement_de")
+    private val keyPlacementEs = stringPreferencesKey("placement_es")
 
     val settings: Flow<AppSettings> = ds.data.map { p ->
+        val placements = buildMap {
+            p[keyPlacementEn]?.let { put("en", it) }
+            p[keyPlacementIt]?.let { put("it", it) }
+            p[keyPlacementDe]?.let { put("de", it) }
+            p[keyPlacementEs]?.let { put("es", it) }
+        }
         AppSettings(
             learnLang = p[keyLearnLang] ?: "",
             uiLang = p[keyUiLang] ?: "ar",
@@ -127,7 +138,8 @@ class SettingsStore(private val context: Context) {
             reminderMinute = p[keyReminderMinute] ?: 0,
             userVideoPath = p[keyUserVideoPath] ?: "",
             userSrt = p[keyUserSrt] ?: "",
-            activeProfileId = p[keyActiveProfile] ?: 0L
+            activeProfileId = p[keyActiveProfile] ?: 0L,
+            placements = placements
         )
     }
 
@@ -206,4 +218,13 @@ class SettingsStore(private val context: Context) {
     suspend fun setUserVideoPath(path: String) = ds.edit { it[keyUserVideoPath] = path }
     suspend fun setUserSrt(text: String) = ds.edit { it[keyUserSrt] = text }
     suspend fun setActiveProfileId(id: Long) = ds.edit { it[keyActiveProfile] = id }
+
+    suspend fun setPlacement(code: String, value: String) = ds.edit { prefs ->
+        when (code) {
+            "en" -> prefs[keyPlacementEn] = value
+            "it" -> prefs[keyPlacementIt] = value
+            "de" -> prefs[keyPlacementDe] = value
+            "es" -> prefs[keyPlacementEs] = value
+        }
+    }
 }
