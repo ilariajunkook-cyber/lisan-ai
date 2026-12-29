@@ -15,6 +15,7 @@ import com.lisan.ai.data.content.Badges
 import com.lisan.ai.data.content.CallCharacter
 import com.lisan.ai.data.content.Curriculum
 import com.lisan.ai.data.content.LibraryContent
+import com.lisan.ai.data.content.Scenario
 import com.lisan.ai.data.db.AchievementEntity
 import com.lisan.ai.data.db.ActivityDayEntity
 import com.lisan.ai.data.db.AppDatabase
@@ -25,6 +26,7 @@ import com.lisan.ai.data.db.SavedWordEntity
 import com.lisan.ai.data.model.TargetLanguage
 import com.lisan.ai.reminder.ReminderScheduler
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -40,6 +42,8 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SettingsStore(app)
     private val ai = AiClient()
     val speaker = Speaker(app)
+
+    val speechSpeed = MutableStateFlow(1.0f)
 
     val settings: StateFlow<AppSettings?> = store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -92,6 +96,10 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { block() }
     }
 
+    fun setSpeechSpeed(speed: Float) {
+        speechSpeed.value = speed
+    }
+
     fun setLearnLang(code: String) = launchStore { store.setLearnLang(code) }
     fun setUiLang(lang: String) = launchStore { store.setUiLang(lang) }
     fun setTheme(theme: String) = launchStore { store.setTheme(theme) }
@@ -121,7 +129,10 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
         onDone: (() -> Unit)? = null
     ) {
         viewModelScope.launch {
-            speaker.speak(text, lang, currentSettings(), onLoading = onLoading, onSource = onSource, onDone = onDone)
+            speaker.speak(
+                text, lang, currentSettings(),
+                onLoading = onLoading, onSource = onSource, onDone = onDone, speed = speechSpeed.value
+            )
         }
     }
 
@@ -358,6 +369,101 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
                 unlock(pid, "first_call")
             }
             onReply(reply)
+        }
+    }
+
+    // ---- Scenario conversations ----
+
+    private fun parseScenarioOutput(raw: String, mainKey: String): Pair<String, List<String>> {
+        var main = ""
+        val sugg = mutableListOf<String>()
+        raw.lines().forEach { line ->
+            val t = line.trim()
+            when {
+                t.startsWith("$mainKey:", true) -> main = t.substringAfter(":").trim()
+                t.startsWith("REPLY:", true) && main.isEmpty() -> main = t.substringAfter(":").trim()
+                t.startsWith("LINE:", true) && main.isEmpty() -> main = t.substringAfter(":").trim()
+                t.startsWith("S1:", true) || t.startsWith("S2:", true) || t.startsWith("S3:", true) -> {
+                    val v = t.substringAfter(":").trim().trim('"')
+                    if (v.isNotEmpty()) sugg.add(v)
+                }
+            }
+        }
+        if (main.isEmpty() && sugg.isEmpty()) main = raw.trim().take(200)
+        return main to sugg
+    }
+
+    fun scenarioOpening(scenario: Scenario, npc: CallCharacter, lang: TargetLanguage, onResult: (String, List<String>) -> Unit) {
+        viewModelScope.launch {
+            val s = currentSettings()
+            if (s.chatProvider == "none" || s.chatBaseUrl.isBlank() || s.chatModel.isBlank()) {
+                onResult("", emptyList())
+                return@launch
+            }
+            val system = "You are ${npc.name}, ${npc.persona} The scene is: ${scenario.titleAr}. " +
+                "The learner is an Arabic speaker practicing ${lang.nativeName}; their goal: ${scenario.goalAr}. " +
+                "Start the conversation in ${lang.nativeName} with ONE short natural opening line (max 15 words). " +
+                "Then give 3 short suggested replies the learner could say next, in ${lang.nativeName}. " +
+                "Reply with exactly these lines and nothing else:\nLINE: <opening>\nS1: <suggestion>\nS2: <suggestion>\nS3: <suggestion>"
+            val res = ai.chatCompletion(s.chatBaseUrl, s.chatApiKey, s.chatModel, listOf("system" to system, "user" to "Start the scene."))
+            val raw = res.getOrNull().orEmpty()
+            val (line, sugg) = parseScenarioOutput(raw, "LINE")
+            onResult(line, sugg)
+        }
+    }
+
+    fun scenarioTurn(
+        scenario: Scenario,
+        npc: CallCharacter,
+        lang: TargetLanguage,
+        history: List<Pair<String, String>>,
+        onResult: (String, List<String>) -> Unit
+    ) {
+        val pid = activeProfile.value?.id ?: 0L
+        viewModelScope.launch {
+            val s = currentSettings()
+            if (s.chatProvider == "none" || s.chatBaseUrl.isBlank() || s.chatModel.isBlank()) {
+                onResult("", emptyList())
+                return@launch
+            }
+            val system = "You are ${npc.name}, ${npc.persona} The scene is: ${scenario.titleAr}. " +
+                "The learner is an Arabic speaker practicing ${lang.nativeName}; their goal: ${scenario.goalAr}. " +
+                "Reply in ${lang.nativeName} with 1-2 short simple sentences, stay in character, " +
+                "gently repeat the correct form if the learner makes a mistake, and keep the scene moving. " +
+                "Also give 3 short suggested replies the learner could say next, in ${lang.nativeName}. " +
+                "Reply with exactly these lines and nothing else:\nREPLY: <your reply>\nS1: <suggestion>\nS2: <suggestion>\nS3: <suggestion>"
+            val messages = mutableListOf("system" to system)
+            history.takeLast(12).forEach { (role, content) ->
+                messages.add((if (role == "npc") "assistant" else "user") to content)
+            }
+            val res = ai.chatCompletion(s.chatBaseUrl, s.chatApiKey, s.chatModel, messages)
+            val raw = res.getOrNull().orEmpty()
+            val (reply, sugg) = parseScenarioOutput(raw, "REPLY")
+            if (reply.isNotBlank()) {
+                db.profileDao().addXp(pid, 2)
+                unlock(pid, "first_call")
+            }
+            onResult(reply, sugg)
+        }
+    }
+
+    fun scenarioReport(scenario: Scenario, lang: TargetLanguage, transcript: String, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val s = currentSettings()
+            if (s.chatProvider == "none" || s.chatBaseUrl.isBlank() || s.chatModel.isBlank()) {
+                onResult("محتاج مزود ذكاء اصطناعي عشان التقرير.")
+                return@launch
+            }
+            val system = "You are a friendly ${lang.nativeName} speaking coach for Arabic speakers. Evaluate this role-play conversation. " +
+                "Give estimated scores from 0 to 10 for speaking fluency and vocabulary used, " +
+                "list up to 5 useful new ${lang.nativeName} words from the conversation with their Arabic meaning, " +
+                "and 2-3 short improvement tips in Arabic. " +
+                "Reply with exactly these lines and nothing else:\nFLUENCY: <number>\nVOCAB: <number>\nWORDS: word1 = معنى, word2 = معنى\nTIPS: tip1 | tip2 | tip3"
+            val res = ai.chatCompletion(
+                s.chatBaseUrl, s.chatApiKey, s.chatModel,
+                listOf("system" to system, "user" to transcript.take(3000))
+            )
+            onResult(res.getOrElse { "معلش، ماقدرتش أعمل التقرير دلوقتي: ${it.message?.take(120) ?: ""}" })
         }
     }
 

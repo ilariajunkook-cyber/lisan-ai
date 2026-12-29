@@ -56,7 +56,7 @@ fun AppNav(vm: LisanViewModel, settings: AppSettings) {
         NavItem("home", texts.navHome, "🏠"),
         NavItem("books", texts.navBooks, "📚"),
         NavItem("watch", texts.navWatch, "🎬"),
-        NavItem("call", texts.navCall, "📞"),
+        NavItem("scenarios", "مواقف", "🤝"),
         NavItem("settings", texts.navSettings, "⚙️")
     )
     val showBottom = items.any { it.route == route }
@@ -168,6 +168,9 @@ fun AppNav(vm: LisanViewModel, settings: AppSettings) {
             }
             composable("myvideo") {
                 MyVideoScreen(vm, texts, settings, onBack = { nav.popBackStack() })
+            }
+            composable("scenarios") {
+                ScenarioScreen(vm, texts, settings, onOpenCharacterCalls = { nav.navigate("call") })
             }
             composable("call") {
                 CallScreen(vm, texts, settings, onOpenSettings = { nav.navigate("settings") })
