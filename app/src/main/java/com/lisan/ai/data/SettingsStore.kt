@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -30,7 +31,8 @@ data class AppSettings(
     val reminderHour: Int = 19,
     val reminderMinute: Int = 0,
     val userVideoPath: String = "",
-    val userSrt: String = ""
+    val userSrt: String = "",
+    val activeProfileId: Long = 0L
 )
 
 data class TtsPreset(
@@ -72,7 +74,7 @@ object Presets {
         ChatPreset("none", "بدون", "", ""),
         ChatPreset("gemini", "Gemini (مجاني)", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"),
         ChatPreset("groq", "Groq (مجاني)", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
-        ChatPreset("openrouter", "OpenRouter (مجاني)", "https://openrouter.ai/api/v1", "meta-llama/llama-3.3-70b-instruct:free"),
+        ChatPreset("openrouter", "OpenRouter (مجاني)", "https://openrouter.ai/api/v1", "meta-llama/llama-3.2-3b-instruct:free"),
         ChatPreset("ollama", "Ollama (محلي)", "http://10.0.2.2:11434/v1", "llama3.2"),
         ChatPreset("custom", "مخصص", "", "")
     )
@@ -103,6 +105,7 @@ class SettingsStore(private val context: Context) {
     private val keyUserLinks = stringPreferencesKey("user_video_links")
     private val keyUserVideoPath = stringPreferencesKey("user_video_path")
     private val keyUserSrt = stringPreferencesKey("user_srt")
+    private val keyActiveProfile = longPreferencesKey("active_profile_id")
 
     val settings: Flow<AppSettings> = ds.data.map { p ->
         AppSettings(
@@ -123,7 +126,8 @@ class SettingsStore(private val context: Context) {
             reminderHour = p[keyReminderHour] ?: 19,
             reminderMinute = p[keyReminderMinute] ?: 0,
             userVideoPath = p[keyUserVideoPath] ?: "",
-            userSrt = p[keyUserSrt] ?: ""
+            userSrt = p[keyUserSrt] ?: "",
+            activeProfileId = p[keyActiveProfile] ?: 0L
         )
     }
 
@@ -201,4 +205,5 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setUserVideoPath(path: String) = ds.edit { it[keyUserVideoPath] = path }
     suspend fun setUserSrt(text: String) = ds.edit { it[keyUserSrt] = text }
+    suspend fun setActiveProfileId(id: Long) = ds.edit { it[keyActiveProfile] = id }
 }
