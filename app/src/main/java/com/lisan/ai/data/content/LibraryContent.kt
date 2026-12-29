@@ -22,7 +22,8 @@ data class CallCharacter(
     val greetingNative: String,
     val greetingAr: String,
     val persona: String,
-    val color: Long
+    val color: Long,
+    val isTeacher: Boolean = false
 )
 
 data class FilmItem(
@@ -57,7 +58,7 @@ object LibraryContent {
             language = TargetLanguage.ENGLISH,
             titleNative = "My Day",
             titleAr = "يومي",
-            authorNoteAr = "نص قصير أصلي بالمجال العام كتب خصيصًا لـ Lisan AI",
+            authorNoteAr = "نص قصير أصلي بالمجال العام كتب خصيصًا لـ لغتي",
             paragraphs = listOf(
                 "I wake up at seven. I wash my face and eat bread with cheese. I drink milk.",
                 "Then I go to school by bus. I read and write. I like my teacher.",
@@ -89,7 +90,7 @@ object LibraryContent {
             language = TargetLanguage.ITALIAN,
             titleNative = "La mia giornata",
             titleAr = "يومي",
-            authorNoteAr = "نص قصير أصلي بالمجال العام كتب خصيصًا لـ Lisan AI",
+            authorNoteAr = "نص قصير أصلي بالمجال العام كتب خصيصًا لـ لغتي",
             paragraphs = listOf(
                 "Mi sveglio alle sette. Mi lavo la faccia e mangio pane con formaggio. Bevo latte.",
                 "Poi vado a scuola con l'autobus. Leggo e scrivo. Mi piace la maestra.",
@@ -121,7 +122,7 @@ object LibraryContent {
             language = TargetLanguage.GERMAN,
             titleNative = "Mein Tag",
             titleAr = "يومي",
-            authorNoteAr = "نص قصير أصلي بالمجال العام كتب خصيصًا لـ Lisan AI",
+            authorNoteAr = "نص قصير أصلي بالمجال العام كتب خصيصًا لـ لغتي",
             paragraphs = listOf(
                 "Ich wache um sieben Uhr auf. Ich wasche mein Gesicht und esse Brot mit Käse. Ich trinke Milch.",
                 "Dann gehe ich mit dem Bus zur Schule. Ich lese und schreibe. Ich mag meine Lehrerin.",
@@ -129,6 +130,38 @@ object LibraryContent {
             ),
             emoji = "🌅",
             librivoxSearchUrl = "https://librivox.org/search?q=deutsche+Kinderlieder"
+        )
+    )
+
+    private val esBooks = listOf(
+        Book(
+            id = "es_b_sol_viento",
+            language = TargetLanguage.SPANISH,
+            titleNative = "El sol y el viento",
+            titleAr = "الشمس والريح",
+            authorNoteAr = "حكاية من تراث إيسوب (مجال عام) بصياغة إسبانية مبسطة",
+            paragraphs = listOf(
+                "El sol y el viento son amigos. Un día ven a un hombre con un abrigo grande.",
+                "El viento dice: Soy fuerte. Puedo quitar su abrigo. El viento sopla y sopla, pero el hombre tiene su abrigo. El viento está cansado.",
+                "Ahora el sol sonríe. El sol brilla sobre el hombre. Hace calor. El hombre se quita el abrigo y se sienta bajo un árbol.",
+                "El sol está feliz. El viento dice: Eres fuerte y amable."
+            ),
+            emoji = "☀️",
+            librivoxSearchUrl = "https://librivox.org/search?q=cuentos+infantiles"
+        ),
+        Book(
+            id = "es_b_mi_dia",
+            language = TargetLanguage.SPANISH,
+            titleNative = "Mi día",
+            titleAr = "يومي",
+            authorNoteAr = "نص قصير أصلي بالمجال العام كتب خصيصًا لـ لغتي",
+            paragraphs = listOf(
+                "Me despierto a las siete. Me lavo la cara y como pan con queso. Bebo leche.",
+                "Luego voy a la escuela en autobús. Leo y escribo. Me gusta mi maestra.",
+                "Por la noche como arroz y pollo con mi familia. Mi madre y mi padre están felices. Duermo a las diez."
+            ),
+            emoji = "🌅",
+            librivoxSearchUrl = "https://librivox.org/search?q=cuentos+en+espa%C3%B1ol"
         )
     )
 
@@ -391,19 +424,103 @@ object LibraryContent {
         "nein" to "لا"
     )
 
+    private val esDict: Map<String, String> = mapOf(
+        "el" to "الـ (للمذكر)",
+        "la" to "الـ (للمؤنث)",
+        "las" to "الـ (للجمع المؤنث)",
+        "y" to "و",
+        "sol" to "الشمس",
+        "viento" to "الريح",
+        "son" to "يكونون (هم)",
+        "amigos" to "أصدقاء",
+        "amigo" to "صديق",
+        "un" to "أداة نكرة (واحد)",
+        "día" to "يوم",
+        "ven" to "يرون",
+        "a" to "إلى / في",
+        "hombre" to "رجل",
+        "con" to "مع",
+        "abrigo" to "معطف",
+        "grande" to "كبير",
+        "dice" to "يقول",
+        "soy" to "أكون (أنا)",
+        "fuerte" to "قوي",
+        "puedo" to "أستطيع",
+        "quitar" to "يخلع / يزيل",
+        "su" to "ـه (ملكه)",
+        "sopla" to "يهب / ينفخ",
+        "pero" to "لكن",
+        "tiene" to "يمسك / عنده",
+        "está" to "يكون (هو/هي)",
+        "cansado" to "متعب",
+        "ahora" to "الآن",
+        "sonríe" to "يبتسم",
+        "brilla" to "يسطع / يشرق",
+        "sobre" to "على / فوق",
+        "hace" to "يفعل (Hace calor = الجو حار)",
+        "calor" to "حرارة / دفء",
+        "se" to "نفسه (ضمير)",
+        "quita" to "يخلع",
+        "sienta" to "يجلس",
+        "bajo" to "تحت",
+        "árbol" to "شجرة",
+        "feliz" to "سعيد",
+        "eres" to "تكون (أنت)",
+        "amable" to "لطيف / طيب",
+        "me" to "ـي / نفسي",
+        "despierto" to "أستيقظ",
+        "siete" to "سبعة",
+        "lavo" to "أغسل",
+        "cara" to "وجه",
+        "como" to "آكل (أنا)",
+        "pan" to "خبز",
+        "queso" to "جبنة",
+        "bebo" to "أشرب",
+        "leche" to "لبن",
+        "luego" to "ثم",
+        "voy" to "أذهب",
+        "escuela" to "مدرسة",
+        "autobús" to "أتوبيس",
+        "leo" to "أقرأ",
+        "escribo" to "أكتب",
+        "gusta" to "يعجب / يحب",
+        "mi" to "ـي (ملكي)",
+        "maestra" to "مدرسة (المعلمة)",
+        "por" to "في / من أجل",
+        "noche" to "ليل",
+        "arroz" to "أرز",
+        "pollo" to "فراخ / دجاج",
+        "familia" to "عائلة",
+        "madre" to "أم",
+        "padre" to "أب",
+        "están" to "يكونون (هم)",
+        "felices" to "سعداء",
+        "duermo" to "أنام",
+        "diez" to "عشرة",
+        "agua" to "ماء",
+        "libro" to "كتاب",
+        "casa" to "منزل",
+        "hola" to "مرحبًا",
+        "sí" to "نعم",
+        "no" to "لا",
+        "gracias" to "شكرًا"
+    )
+
     fun books(lang: TargetLanguage): List<Book> = when (lang) {
         TargetLanguage.ENGLISH -> enBooks
         TargetLanguage.ITALIAN -> itBooks
         TargetLanguage.GERMAN -> deBooks
+        TargetLanguage.SPANISH -> esBooks
     }
 
     fun book(id: String): Book? =
-        (enBooks + itBooks + deBooks).firstOrNull { it.id == id }
+        (enBooks + itBooks + deBooks + esBooks).firstOrNull { it.id == id }
 
     fun dictionary(lang: TargetLanguage): Map<String, String> = when (lang) {
         TargetLanguage.ENGLISH -> enDict
         TargetLanguage.ITALIAN -> itDict
         TargetLanguage.GERMAN -> deDict
+        TargetLanguage.SPANISH -> esDict
     }
 
     fun normalizeWord(raw: String): String {
@@ -531,10 +648,46 @@ object LibraryContent {
         )
     )
 
+    private val esCharacters = listOf(
+        CallCharacter(
+            id = "es_sofia", language = TargetLanguage.SPANISH, name = "Sofía", emoji = "👩‍💃",
+            styleAr = "بنت إسبانية مرحة",
+            greetingNative = "¡Hola! Soy Sofía. ¿Cómo te llamas?",
+            greetingAr = "أهلًا! أنا صوفيا. اسمك إيه؟",
+            persona = "Sofía, a cheerful Spanish girl from Madrid who loves music and chatting simply.",
+            color = 0xFFFF8A80L
+        ),
+        CallCharacter(
+            id = "es_mateo", language = TargetLanguage.SPANISH, name = "Mateo", emoji = "👨‍🍳",
+            styleAr = "طباخ إسباني ودود",
+            greetingNative = "¡Hola, amigo! Soy Mateo. ¿Te gusta la comida?",
+            greetingAr = "أهلًا يا صديقي! أنا ماتيو. تحب الأكل؟",
+            persona = "Mateo, a friendly Spanish cook who talks about food and daily life in simple Spanish.",
+            color = 0xFFFFCC80L
+        ),
+        CallCharacter(
+            id = "es_pedro", language = TargetLanguage.SPANISH, name = "Don Pedro", emoji = "👴",
+            styleAr = "جد إسباني حكّاء",
+            greetingNative = "Buenas, joven. Soy Don Pedro. ¿Cómo estás?",
+            greetingAr = "أهلًا يا شاب. أنا دون بيدرو. كيف حالك؟",
+            persona = "Don Pedro, a kind Spanish grandfather who tells short stories in simple Spanish.",
+            color = 0xFFB0BEC5L
+        ),
+        CallCharacter(
+            id = "es_chispa", language = TargetLanguage.SPANISH, name = "Chispa", emoji = "🐥",
+            styleAr = "كتكوت كرتوني",
+            greetingNative = "¡Pío, pío! Soy Chispa. ¿Quieres jugar?",
+            greetingAr = "پيو پيو! أنا تشيسپا. تحب نلعب؟",
+            persona = "Chispa, a cute funny cartoon chick who uses very simple Spanish and says Pío sometimes.",
+            color = 0xFFFFF59DL
+        )
+    )
+
     fun characters(lang: TargetLanguage): List<CallCharacter> = when (lang) {
         TargetLanguage.ENGLISH -> enCharacters
         TargetLanguage.ITALIAN -> itCharacters
         TargetLanguage.GERMAN -> deCharacters
+        TargetLanguage.SPANISH -> esCharacters
     }
 
     val films: List<FilmItem> = listOf(
