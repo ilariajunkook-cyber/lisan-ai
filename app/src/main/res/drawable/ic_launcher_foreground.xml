@@ -9,5 +9,5 @@
         android:pathData="M30,36 h48 a8,8 0 0 1 8,8 v22 a8,8 0 0 1 -8,8 h-26 l-12,12 v-12 h-10 a8,8 0 0 1 -8,-8 v-22 a8,8 0 0 1 8,-8 z" />
     <path
         android:fillColor="#0E9F6E"
-        android:pathData="M40,52 h28 v5 h-28 z M40,62 h18 v5 h-18 z" />
+        android:pathData="M58,44 h-7 v18 c0,8 6,14 14,14 h11 v-7 h-11 c-4,0 -7,-3 -7,-7 z" />
 </vector>
