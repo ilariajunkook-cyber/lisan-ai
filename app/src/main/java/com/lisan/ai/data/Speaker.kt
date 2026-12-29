@@ -20,7 +20,7 @@ class Speaker(context: Context) {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var player: MediaPlayer? = null
-    private var pendingDeviceText: Pair<String, String>? = null
+    private var pendingDeviceText: Triple<String, String, Float>? = null
     private var pendingDone: (() -> Unit)? = null
     private val cacheDir: File = File(appContext.cacheDir, "tts").apply { mkdirs() }
 
@@ -45,7 +45,7 @@ class Speaker(context: Context) {
                     })
                     val pending = pendingDeviceText
                     pendingDeviceText = null
-                    if (pending != null) speakDeviceNow(pending.first, pending.second)
+                    if (pending != null) speakDeviceNow(pending.first, pending.second, pending.third)
                 }
             }
         } catch (e: Exception) {
@@ -59,7 +59,8 @@ class Speaker(context: Context) {
         settings: AppSettings,
         onLoading: (Boolean) -> Unit = {},
         onSource: (String) -> Unit = {},
-        onDone: (() -> Unit)? = null
+        onDone: (() -> Unit)? = null,
+        speed: Float = 1f
     ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {
@@ -75,7 +76,7 @@ class Speaker(context: Context) {
         if (canTryAi) {
             onLoading(true)
             val format = settings.ttsFormat.ifBlank { "mp3" }
-            val cacheKey = md5(settings.ttsBaseUrl + "|" + settings.ttsModel + "|" + settings.ttsVoice + "|" + lang.code + "|" + trimmed) + "." + format
+            val cacheKey = md5(settings.ttsBaseUrl + "|" + settings.ttsModel + "|" + settings.ttsVoice + "|" + speed + "|" + lang.code + "|" + trimmed) + "." + format
             val file = File(cacheDir, cacheKey)
             var bytes: ByteArray? = null
             if (file.exists() && file.length() > 0) {
@@ -83,7 +84,7 @@ class Speaker(context: Context) {
             }
             if (bytes == null) {
                 val result = client.synthesizeSpeech(
-                    settings.ttsBaseUrl, settings.ttsApiKey, settings.ttsModel, settings.ttsVoice, format, trimmed
+                    settings.ttsBaseUrl, settings.ttsApiKey, settings.ttsModel, settings.ttsVoice, format, trimmed, speed
                 )
                 bytes = result.getOrNull()
                 if (bytes != null) {
@@ -99,7 +100,7 @@ class Speaker(context: Context) {
             }
         }
         onSource("device")
-        speakDevice(trimmed, lang, onDone)
+        speakDevice(trimmed, lang, onDone, speed)
     }
 
     private fun playFile(file: File, onDone: (() -> Unit)?): Boolean {
@@ -126,17 +127,17 @@ class Speaker(context: Context) {
         }
     }
 
-    private fun speakDevice(text: String, lang: TargetLanguage, onDone: (() -> Unit)?) {
+    private fun speakDevice(text: String, lang: TargetLanguage, onDone: (() -> Unit)?, speed: Float) {
         val localeTag = if (containsArabic(text)) "ar-EG" else lang.localeTag
         pendingDone = onDone
         if (!ttsReady) {
-            pendingDeviceText = text to localeTag
+            pendingDeviceText = Triple(text, localeTag, speed)
             return
         }
-        speakDeviceNow(text, localeTag)
+        speakDeviceNow(text, localeTag, speed)
     }
 
-    private fun speakDeviceNow(text: String, localeTag: String) {
+    private fun speakDeviceNow(text: String, localeTag: String, speed: Float) {
         val engine = tts ?: return
         try {
             val locale = Locale.forLanguageTag(localeTag)
@@ -145,6 +146,7 @@ class Speaker(context: Context) {
                 pendingDone = null
                 return
             }
+            engine.setSpeechRate(speed.coerceIn(0.5f, 2f))
             engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, UTTERANCE_ID)
         } catch (e: Exception) {
             pendingDone = null

@@ -30,7 +30,8 @@ class AiClient {
         model: String,
         voice: String,
         format: String,
-        text: String
+        text: String,
+        speed: Float = 1f
     ): Result<ByteArray> = withContext(Dispatchers.IO) {
         runCatching {
             val url = baseUrl.trim().trimEnd('/') + "/audio/speech"
@@ -39,6 +40,7 @@ class AiClient {
                 put("input", text)
                 put("voice", voice)
                 put("response_format", format)
+                if (speed != 1f) put("speed", speed)
             }.toString()
             val builder = Request.Builder()
                 .url(url)
