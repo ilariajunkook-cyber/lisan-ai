@@ -91,13 +91,37 @@ fun AppNav(vm: LisanViewModel, settings: AppSettings) {
             composable("picker") {
                 LanguagePickerScreen(vm, texts, onDone = {
                     if (nav.previousBackStackEntry == null) {
-                        nav.navigate("home") {
+                        nav.navigate("placement") {
                             popUpTo("picker") { inclusive = true }
                         }
                     } else {
                         nav.popBackStack()
                     }
                 })
+            }
+            composable("placement") {
+                PlacementScreen(
+                    vm = vm,
+                    texts = texts,
+                    settings = settings,
+                    onBack = {
+                        if (!nav.popBackStack()) {
+                            nav.navigate("home") {
+                                popUpTo("placement") { inclusive = true }
+                            }
+                        }
+                    },
+                    onFinish = {
+                        val prevRoute = nav.previousBackStackEntry?.destination?.route
+                        if (prevRoute == "picker" || prevRoute == null) {
+                            nav.navigate("home") {
+                                popUpTo("picker") { inclusive = true }
+                            }
+                        } else {
+                            nav.popBackStack()
+                        }
+                    }
+                )
             }
             composable("home") {
                 HomeScreen(
@@ -108,8 +132,16 @@ fun AppNav(vm: LisanViewModel, settings: AppSettings) {
                     onChangeLang = { nav.navigate("picker") },
                     onOpenTutor = { nav.navigate("tutor") },
                     onOpenWords = { nav.navigate("words") },
-                    onOpenAbout = { nav.navigate("about") }
+                    onOpenAbout = { nav.navigate("about") },
+                    onOpenAchievements = { nav.navigate("achievements") },
+                    onOpenProfiles = { nav.navigate("profiles") },
+                    onOpenPlacement = { nav.navigate("placement") },
+                    onOpenCall = { nav.navigate("call") },
+                    onOpenMap = { nav.navigate("map") }
                 )
+            }
+            composable("map") {
+                ProgressMapScreen(vm, texts, settings, onOpenLesson = { id -> nav.navigate("lesson/$id") }, onBack = { nav.popBackStack() })
             }
             composable(
                 route = "lesson/{lessonId}",
@@ -141,13 +173,26 @@ fun AppNav(vm: LisanViewModel, settings: AppSettings) {
                 CallScreen(vm, texts, settings, onOpenSettings = { nav.navigate("settings") })
             }
             composable("settings") {
-                SettingsScreen(vm, texts, settings, onChangeLang = { nav.navigate("picker") }, onOpenAbout = { nav.navigate("about") })
+                SettingsScreen(
+                    vm = vm,
+                    texts = texts,
+                    settings = settings,
+                    onChangeLang = { nav.navigate("picker") },
+                    onOpenAbout = { nav.navigate("about") },
+                    onOpenPlacement = { nav.navigate("placement") }
+                )
             }
             composable("about") {
                 AboutScreen(texts, onBack = { nav.popBackStack() })
             }
             composable("words") {
                 WordsScreen(vm, texts, settings, onBack = { nav.popBackStack() })
+            }
+            composable("achievements") {
+                AchievementsScreen(vm, texts, settings, onBack = { nav.popBackStack() })
+            }
+            composable("profiles") {
+                ProfilesScreen(vm, texts, onBack = { nav.popBackStack() })
             }
         }
     }
