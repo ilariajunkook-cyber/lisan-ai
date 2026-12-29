@@ -96,6 +96,9 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
     fun setUiLang(lang: String) = launchStore { store.setUiLang(lang) }
     fun setTheme(theme: String) = launchStore { store.setTheme(theme) }
 
+    fun setPlacement(code: String, unitIndex: Int, score: Int, total: Int) =
+        launchStore { store.setPlacement(code, "$unitIndex|$score|$total") }
+
     fun applyTtsPreset(preset: TtsPreset) = launchStore { store.applyTtsPreset(preset) }
     fun updateTtsConfig(baseUrl: String, apiKey: String, model: String, voice: String, format: String) =
         launchStore { store.updateTtsConfig(baseUrl, apiKey, model, voice, format) }
@@ -206,12 +209,15 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- Lessons ----
+    // ---- Lessons (mastery-based: >= 60% counts as completed) ----
 
     fun completeLesson(lessonId: String, lang: TargetLanguage, score: Int, total: Int) {
         val pid = activeProfile.value?.id ?: return
         viewModelScope.launch {
             val prev = db.progressDao().get(pid, lessonId)
+            val mastery = if (total > 0) (score * 100) / total else 100
+            val mastered = mastery >= 60
+            val completed = (prev?.completed == true) || mastered
             val best = maxOf(prev?.bestScore ?: 0, score)
             db.progressDao().upsert(
                 LessonProgressEntity(
@@ -220,12 +226,14 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
                     languageCode = lang.code,
                     bestScore = best,
                     totalQuestions = total,
-                    completed = true,
+                    completed = completed,
                     updatedAt = System.currentTimeMillis()
                 )
             )
-            db.activityDao().insert(ActivityDayEntity(profileId = pid, day = LocalDate.now().toString()))
-            db.profileDao().addXp(pid, 10 + score * 2)
+            if (mastered) {
+                db.activityDao().insert(ActivityDayEntity(profileId = pid, day = LocalDate.now().toString()))
+            }
+            db.profileDao().addXp(pid, 5 + score * 2)
             evaluateAchievements(pid, lang)
         }
     }
@@ -326,11 +334,19 @@ class LisanViewModel(app: Application) : AndroidViewModel(app) {
                 onReply("")
                 return@launch
             }
-            val system = "You are ${character.name}: ${character.persona} " +
-                "You are on a voice call with an Arabic-speaking learner of ${lang.nativeName}. " +
-                "Always reply in ${lang.nativeName} with very short, simple, natural sentences (max 2 sentences, under 25 words). " +
-                "Never break character, never use emojis or markdown. Ask one simple question back. " +
-                "If the learner makes a mistake, gently repeat the correct phrase."
+            val system = if (character.isTeacher) {
+                "You are Mr. Adam (مستر آدم), a warm Egyptian teacher of ${lang.nativeName} for Arabic-speaking learners. " +
+                    "Answer in easy Egyptian Arabic mixed with short ${lang.nativeName} words and examples. " +
+                    "Explain pronunciation simply, correct the learner's pronunciation gently by repeating the correct word, " +
+                    "add one short encouraging Arabic phrase, and end with one simple question. " +
+                    "Keep replies to 2-4 short sentences, plain text only, no markdown."
+            } else {
+                "You are ${character.name}: ${character.persona} " +
+                    "You are on a voice call with an Arabic-speaking learner of ${lang.nativeName}. " +
+                    "Always reply in ${lang.nativeName} with very short, simple, natural sentences (max 2 sentences, under 25 words). " +
+                    "Never break character, never use emojis or markdown. Ask one simple question back. " +
+                    "If the learner makes a mistake, gently repeat the correct phrase."
+            }
             val messages = mutableListOf("system" to system)
             history.takeLast(10).forEach { (role, content) ->
                 messages.add((if (role == "char") "assistant" else "user") to content)
