@@ -59,6 +59,8 @@ import com.lisan.ai.data.AppSettings
 import com.lisan.ai.data.SpeechHelper
 import com.lisan.ai.data.content.CallCharacter
 import com.lisan.ai.data.content.LibraryContent
+import com.lisan.ai.data.content.Phrases
+import com.lisan.ai.data.content.Teacher
 import com.lisan.ai.data.model.TargetLanguage
 
 @Composable
@@ -69,7 +71,7 @@ fun CallScreen(
     onOpenSettings: () -> Unit
 ) {
     val lang = TargetLanguage.fromCode(settings.learnLang)
-    val characters = remember(lang) { LibraryContent.characters(lang) }
+    val characters = remember(lang) { listOf(Teacher.character(lang)) + LibraryContent.characters(lang) }
     var active by remember { mutableStateOf<CallCharacter?>(null) }
     val chatReady = settings.chatProvider != "none" && settings.chatBaseUrl.isNotBlank() && settings.chatModel.isNotBlank()
 
@@ -84,6 +86,10 @@ fun CallScreen(
                 Text(texts.callSubtitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
                 Text("${lang.flag} ${lang.arabicName}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Text(Phrases.greeting(), modifier = Modifier.padding(10.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
+                }
                 if (!chatReady) {
                     Spacer(Modifier.height(8.dp))
                     Card(
@@ -138,6 +144,7 @@ private fun ActiveCall(
     val speech = remember { SpeechHelper(context) }
     val turns = remember { mutableStateListOf<Pair<String, String>>() }
     var status by remember { mutableStateOf(texts.callingStatus) }
+    var cheer by remember { mutableStateOf(Phrases.greeting()) }
     var busy by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     var speaking by remember { mutableStateOf(false) }
@@ -146,6 +153,7 @@ private fun ActiveCall(
     fun speakReply(text: String) {
         speaking = true
         status = texts.speakingStatus
+        cheer = Phrases.correct()
         vm.speak(text, lang, onDone = {
             speaking = false
             if (!listening && !busy) status = texts.tapToTalk
@@ -222,15 +230,19 @@ private fun ActiveCall(
             Spacer(Modifier.height(24.dp))
             Text(character.name, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Text(character.styleAr, color = Color.White.copy(alpha = 0.8f))
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(10.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.2f))) {
+                Text(cheer, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+            }
+            Spacer(Modifier.height(14.dp))
             Box(
                 modifier = Modifier
-                    .size(170.dp)
+                    .size(160.dp)
                     .scale(if (speaking) scale else 1f)
                     .background(Color.White.copy(alpha = 0.25f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Text(character.emoji, fontSize = 108.sp)
+                Text(character.emoji, fontSize = 100.sp)
             }
             Spacer(Modifier.height(10.dp))
             Text(status, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)

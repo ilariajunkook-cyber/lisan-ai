@@ -54,7 +54,8 @@ fun SettingsScreen(
     texts: Texts,
     settings: AppSettings,
     onChangeLang: () -> Unit,
-    onOpenAbout: () -> Unit
+    onOpenAbout: () -> Unit,
+    onOpenPlacement: () -> Unit
 ) {
     val context = LocalContext.current
     val lang = TargetLanguage.fromCode(settings.learnLang)
@@ -93,6 +94,9 @@ fun SettingsScreen(
                         fontWeight = FontWeight.Bold
                     )
                     OutlinedButton(onClick = onChangeLang) { Text(texts.changeLanguage) }
+                }
+                OutlinedButton(onClick = onOpenPlacement, modifier = Modifier.fillMaxWidth()) {
+                    Text("🎯 ${texts.placementRetake}")
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(texts.appLanguageLabel, style = MaterialTheme.typography.labelLarge)
@@ -139,43 +143,12 @@ fun SettingsScreen(
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = ttsBaseUrl,
-                    onValueChange = { ttsBaseUrl = it },
-                    label = { Text(texts.baseUrlLabel) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = ttsApiKey,
-                    onValueChange = { ttsApiKey = it },
-                    label = { Text(texts.apiKeyLabel) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation()
-                )
-                OutlinedTextField(
-                    value = ttsModel,
-                    onValueChange = { ttsModel = it },
-                    label = { Text(texts.modelLabel) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
+                OutlinedTextField(value = ttsBaseUrl, onValueChange = { ttsBaseUrl = it }, label = { Text(texts.baseUrlLabel) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = ttsApiKey, onValueChange = { ttsApiKey = it }, label = { Text(texts.apiKeyLabel) }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(value = ttsModel, onValueChange = { ttsModel = it }, label = { Text(texts.modelLabel) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = ttsVoice,
-                        onValueChange = { ttsVoice = it },
-                        label = { Text(texts.voiceLabel) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = ttsFormat,
-                        onValueChange = { ttsFormat = it },
-                        label = { Text(texts.formatLabel) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
-                    )
+                    OutlinedTextField(value = ttsVoice, onValueChange = { ttsVoice = it }, label = { Text(texts.voiceLabel) }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = ttsFormat, onValueChange = { ttsFormat = it }, label = { Text(texts.formatLabel) }, modifier = Modifier.weight(1f), singleLine = true)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = {
@@ -213,28 +186,9 @@ fun SettingsScreen(
                         )
                     }
                 }
-                OutlinedTextField(
-                    value = chatBaseUrl,
-                    onValueChange = { chatBaseUrl = it },
-                    label = { Text(texts.baseUrlLabel) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = chatApiKey,
-                    onValueChange = { chatApiKey = it },
-                    label = { Text(texts.apiKeyLabel) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation()
-                )
-                OutlinedTextField(
-                    value = chatModel,
-                    onValueChange = { chatModel = it },
-                    label = { Text(texts.modelLabel) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
+                OutlinedTextField(value = chatBaseUrl, onValueChange = { chatBaseUrl = it }, label = { Text(texts.baseUrlLabel) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = chatApiKey, onValueChange = { chatApiKey = it }, label = { Text(texts.apiKeyLabel) }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(value = chatModel, onValueChange = { chatModel = it }, label = { Text(texts.modelLabel) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = {
                         vm.updateChatConfig(chatBaseUrl, chatApiKey, chatModel)
