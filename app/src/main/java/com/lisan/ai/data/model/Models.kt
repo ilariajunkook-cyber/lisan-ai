@@ -9,7 +9,8 @@ enum class TargetLanguage(
 ) {
     ENGLISH("en", "الإنجليزية", "English", "en-US", "🇺🇸"),
     ITALIAN("it", "الإيطالية", "Italiano", "it-IT", "🇮🇹"),
-    GERMAN("de", "الألمانية", "Deutsch", "de-DE", "🇩🇪");
+    GERMAN("de", "الألمانية", "Deutsch", "de-DE", "🇩🇪"),
+    SPANISH("es", "الإسبانية", "Español", "es-ES", "🇪🇸");
 
     companion object {
         fun fromCode(code: String?): TargetLanguage = entries.firstOrNull { it.code == code } ?: ENGLISH

@@ -63,7 +63,8 @@ object Curriculum {
         mapOf(
             TargetLanguage.ENGLISH to englishCourse(),
             TargetLanguage.ITALIAN to italianCourse(),
-            TargetLanguage.GERMAN to germanCourse()
+            TargetLanguage.GERMAN to germanCourse(),
+            TargetLanguage.SPANISH to spanishCourse()
         )
     }
 
